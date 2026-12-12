@@ -23,8 +23,13 @@ CLANG="${CLANG:-$(command -v clang-10 || command -v clang || true)}"
 echo "using clang: $CLANG"
 "$CLANG" --version | head -2
 
+# Out-of-tree build like Samsung's build_kernel.sh: kbuild only adds -I$(src)
+# (needed by the 74 trace headers with TRACE_INCLUDE_PATH ".") when O= is used.
+OBJ="$KSRC/out"
+rm -rf "$OBJ"
+
 MAKE_ARGS=(ARCH=arm64 CROSS_COMPILE=aarch64-linux-gnu- CLANG_TRIPLE=aarch64-linux-gnu-
-           CC="$CLANG" LOCALVERSION="$LOCALVERSION")
+           CC="$CLANG" LOCALVERSION="$LOCALVERSION" O="$OBJ")
 kmake() { make "${MAKE_ARGS[@]}" "$@"; }
 
 # ---------------------------------------------------------------- defconfig
@@ -56,7 +61,7 @@ PY
 fi
 
 # ---------------------------------------------------------------- options
-cfg() { ./scripts/config --file .config "$@"; }
+cfg() { ./scripts/config --file "$OBJ/.config" "$@"; }
 
 cfg -e KSU -d KSU_DEBUG
 cfg -e KPROBES -e KPROBE_EVENTS -e KRETPROBES
@@ -79,11 +84,11 @@ echo "--- applying kernel source fixes ---"
 python3 "$ROOT/scripts/patch_kernel.py" "$KSRC"
 
 echo "--- config changes made by olddefconfig (dropped/added symbols) ---"
-if [ -f .config.old ]; then scripts/diffconfig .config.old .config | head -120 || true; fi
+if [ -f "$OBJ/.config.old" ]; then scripts/diffconfig "$OBJ/.config.old" "$OBJ/.config" | head -120 || true; fi
 
 echo "--- resulting config ---"
-grep -E '^CONFIG_(KSU|KPROBES|KRETPROBES|KPROBE_EVENTS|OVERLAY_FS|EXT4_FS)=' .config || true
-grep -E '^# CONFIG_(MODULE_SIG_FORCE|SECURITY_DEFEX|PROCA|DEBUG_INFO) is not set' .config || true
+grep -E '^CONFIG_(KSU|KPROBES|KRETPROBES|KPROBE_EVENTS|OVERLAY_FS|EXT4_FS)=' "$OBJ/.config" || true
+grep -E '^# CONFIG_(MODULE_SIG_FORCE|SECURITY_DEFEX|PROCA|DEBUG_INFO) is not set' "$OBJ/.config" || true
 
 # ---------------------------------------------------------------- build
 kmake -j"$(nproc)" Image
@@ -93,7 +98,7 @@ RELEASE="$(make -s "${MAKE_ARGS[@]}" kernelrelease)"
 echo "$RELEASE"
 echo "$RELEASE" > "$OUT/kernelrelease.txt"
 
-IMG="$KSRC/arch/arm64/boot/Image"
+IMG="$OBJ/arch/arm64/boot/Image"
 [ -f "$IMG" ] || { echo "no Image built"; exit 1; }
 echo "Image: $(stat -c %s "$IMG") bytes"
 od -An -tx1 -j 0x38 -N 4 "$IMG"

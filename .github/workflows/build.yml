@@ -65,7 +65,7 @@ jobs:
         run: |
           python3 scripts/repack_boot.py \
             --stock stock/boot_stock.img \
-            --image work/kernel/arch/arm64/boot/Image \
+            --image work/kernel/out/arch/arm64/boot/Image \
             --out out/boot_ksu.img
 
       - name: Package for Odin
