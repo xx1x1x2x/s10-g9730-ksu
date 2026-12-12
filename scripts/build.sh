@@ -74,6 +74,10 @@ cfg -e KSU -d KSU_DEBUG
 cfg -e KPROBES -e KPROBE_EVENTS -e KRETPROBES
 cfg -e EXT4_FS -e OVERLAY_FS
 cfg -d LOCALVERSION_AUTO
+# No PIE: both bfd 2.34 and lld 10 reject the absolute relocations in
+# __ksymtab/__kcrctab that MODVERSIONS generates for a relocatable (PIE) vmlinux.
+# Cost: no KASLR. MODVERSIONS stays on, so stock vendor modules keep matching.
+cfg -d RELOCATABLE -d RANDOMIZE_BASE
 cfg -d MODULE_SIG_FORCE          # keep stock signed modules loadable, allow unsigned
 cfg -d DEBUG_INFO                # faster build, smaller Image
 
