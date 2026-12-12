@@ -40,7 +40,7 @@ kmake ksu_g9730_defconfig
 
 # ---------------------------------------------------------------- KernelSU
 if [ ! -d "$KSRC/KernelSU" ]; then
-  git clone --depth 1 --branch "$KSU_TAG" https://github.com/tiann/KernelSU "$KSRC/KernelSU"
+  git clone --branch "$KSU_TAG" https://github.com/tiann/KernelSU "$KSRC/KernelSU"
 fi
 rm -rf drivers/kernelsu
 ln -s "$KSRC/KernelSU/kernel" drivers/kernelsu
@@ -74,6 +74,9 @@ if [ "$FLAVOR" = "noknox" ]; then
 fi
 
 kmake olddefconfig
+
+echo "--- config changes made by olddefconfig (dropped/added symbols) ---"
+if [ -f .config.old ]; then scripts/diffconfig .config.old .config | head -120 || true; fi
 
 echo "--- resulting config ---"
 grep -E '^CONFIG_(KSU|KPROBES|KRETPROBES|KPROBE_EVENTS|OVERLAY_FS|EXT4_FS)=' .config || true

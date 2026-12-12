@@ -25,7 +25,7 @@ env:
   KSU_TAG: ${{ github.event.inputs.ksu_tag }}
   FLAVOR: ${{ github.event.inputs.flavor }}
   LOCALVERSION: ${{ github.event.inputs.localversion }}
-  SOURCE_ZIP_URL: ${{ github.event.inputs.source_zip_url }}
+  SOURCE_ZIP_URL: ${{ github.event.inputs.source_zip_url || 'https://github.com/xx1x1x2x/s10-g9730-ksu/releases/download/src/SM-G973U_NA_12_Opensource.zip' }}
 
 jobs:
   build:
