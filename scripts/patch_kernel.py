@@ -37,9 +37,28 @@ def patch_overlayfs(root: str) -> bool:
     return True
 
 
+def patch_proca_makefile(root: str) -> bool:
+    """security/proca/Makefile builds s_os/proca_lsm.o but does not add its own
+    directory to the include path (the sibling security/samsung/proca copy does)."""
+    path = f"{root}/security/proca/Makefile"
+    src = open(path, encoding="utf-8", errors="replace").read()
+    if "-I$(srctree)/security/proca/" in src:
+        print("[patch] security/proca/Makefile already patched")
+        return False
+    old = "ccflags-y += -Isecurity/samsung/five/"
+    if old not in src:
+        print("[patch] WARN: expected ccflags line not found in security/proca/Makefile")
+        return False
+    src = src.replace(old, "ccflags-y += -I$(srctree)/security/proca/\n" + old, 1)
+    open(path, "w", encoding="utf-8").write(src)
+    print("[patch] added -I$(srctree)/security/proca/ to security/proca/Makefile")
+    return True
+
+
 def main():
     root = sys.argv[1] if len(sys.argv) > 1 else "."
     patch_overlayfs(root)
+    patch_proca_makefile(root)
 
 
 if __name__ == "__main__":
