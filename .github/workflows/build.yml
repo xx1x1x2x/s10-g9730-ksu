@@ -1,0 +1,87 @@
+name: build-g9730-ksu
+
+on:
+  workflow_dispatch:
+    inputs:
+      ksu_tag:
+        description: "KernelSU tag (non-GKI support ends at v0.9.5)"
+        default: "v0.9.5"
+        required: true
+      flavor:
+        description: "minimal = stock config + KSU; noknox = also disable DEFEX/PROCA/RKP"
+        type: choice
+        options: [minimal, noknox]
+        default: minimal
+      localversion:
+        description: "kernel release suffix (must match stock vendor modules)"
+        default: "-23725627-abG9730ZHU8HXE1"
+        required: true
+      source_zip_url:
+        description: "optional direct URL to SM-G973U_NA_12_Opensource.zip (release asset); empty = download from Samsung"
+        default: ""
+        required: false
+
+env:
+  KSU_TAG: ${{ github.event.inputs.ksu_tag }}
+  FLAVOR: ${{ github.event.inputs.flavor }}
+  LOCALVERSION: ${{ github.event.inputs.localversion }}
+  SOURCE_ZIP_URL: ${{ github.event.inputs.source_zip_url }}
+
+jobs:
+  build:
+    runs-on: ubuntu-22.04
+    container: ubuntu:20.04
+    timeout-minutes: 150
+
+    steps:
+      - name: Bootstrap (apt + git)
+        run: |
+          export DEBIAN_FRONTEND=noninteractive
+          apt-get update
+          apt-get install -y --no-install-recommends \
+            ca-certificates git curl build-essential bc bison flex libssl-dev libelf-dev \
+            xz-utils unzip zip python3 gcc-aarch64-linux-gnu
+          aarch64-linux-gnu-gcc --version | head -1
+
+      - name: Clone repository
+        run: |
+          git clone --depth 1 "https://github.com/${GITHUB_REPOSITORY}.git" /work
+          cd /work
+          git fetch --depth 1 origin "${GITHUB_SHA}" || true
+          git checkout "${GITHUB_SHA}" || true
+          ls -la
+
+      - name: Fetch Samsung kernel source
+        working-directory: /work
+        run: bash scripts/get_source.sh
+
+      - name: Build kernel + KernelSU
+        working-directory: /work
+        run: bash scripts/build.sh
+
+      - name: Repack boot.img
+        working-directory: /work
+        run: |
+          python3 scripts/repack_boot.py \
+            --stock stock/boot_stock.img \
+            --image work/kernel/arch/arm64/boot/Image \
+            --out out/boot_ksu.img
+
+      - name: Package for Odin
+        working-directory: /work
+        run: |
+          mkdir -p out
+          tar -C out -cf out/boot_ksu.tar boot_ksu.img
+          (cd out && md5sum boot_ksu.tar > boot_ksu.tar.md5)
+          ls -l out
+
+      - name: Upload artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: g9730-ksu-${{ github.event.inputs.flavor }}-${{ github.event.inputs.ksu_tag }}
+          path: |
+            /work/out/boot_ksu.img
+            /work/out/boot_ksu.tar
+            /work/out/boot_ksu.tar.md5
+            /work/out/build.log
+          if-no-files-found: error

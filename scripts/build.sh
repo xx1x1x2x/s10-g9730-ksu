@@ -1,0 +1,87 @@
+#!/usr/bin/env bash
+# Builds an uncompressed arm64 Image for SM-G9730 (beyond1qlte) with KernelSU.
+# Expects: work/kernel/ (unpacked Samsung source), config/g9730_defconfig, stock/boot_stock.img
+set -euo pipefail
+
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+KSRC="$ROOT/work/kernel"
+FLAVOR="${FLAVOR:-minimal}"
+KSU_TAG="${KSU_TAG:-v0.9.5}"
+LOCALVERSION="${LOCALVERSION:--23725627-abG9730ZHU8HXE1}"
+OUT="$ROOT/out"
+LOG="$OUT/build.log"
+
+mkdir -p "$OUT"
+exec > >(tee -a "$LOG") 2>&1
+echo "=== build start $(date -u) flavor=$FLAVOR ksu=$KSU_TAG localversion=$LOCALVERSION"
+
+[ -d "$KSRC" ] || { echo "no kernel source at $KSRC"; exit 1; }
+cd "$KSRC"
+
+# ---------------------------------------------------------------- defconfig
+# The stock .config was produced by Samsung's clang build. Drop toolchain-derived
+# symbols so kconfig recomputes them for the compiler we actually use.
+grep -v -E '^CONFIG_(CC_IS_|GCC_VERSION|CLANG_VERSION|LD_VERSION|AS_VERSION|CC_HAS_|CLANG_HAS_)' \
+     "$ROOT/config/g9730_defconfig" > arch/arm64/configs/ksu_g9730_defconfig
+
+echo "--- defconfigs available in source ---"
+ls arch/arm64/configs vendor 2>/dev/null | head -20
+find . -maxdepth 4 -name '*beyond1q*defconfig*' -o -maxdepth 4 -name '*beyond1qlte*' 2>/dev/null | head -20
+
+make ARCH=arm64 CROSS_COMPILE=aarch64-linux-gnu- ksu_g9730_defconfig
+
+# ---------------------------------------------------------------- KernelSU
+if [ ! -d "$KSRC/KernelSU" ]; then
+  git clone --depth 1 --branch "$KSU_TAG" https://github.com/tiann/KernelSU "$KSRC/KernelSU"
+fi
+rm -rf drivers/kernelsu
+ln -s "$KSRC/KernelSU/kernel" drivers/kernelsu
+grep -q 'kernelsu' drivers/Makefile || echo 'obj-$(CONFIG_KSU) += kernelsu/' >> drivers/Makefile
+if ! grep -q 'drivers/kernelsu/Kconfig' drivers/Kconfig; then
+  python3 - <<'PY'
+p = 'drivers/Kconfig'
+s = open(p).read()
+i = s.rfind('endmenu')
+s = s[:i] + 'source "drivers/kernelsu/Kconfig"\n' + s[i:]
+open(p, 'w').write(s)
+PY
+fi
+
+# ---------------------------------------------------------------- options
+cfg() { ./scripts/config --file .config "$@"; }
+
+cfg -e KSU -d KSU_DEBUG
+cfg -e KPROBES -e KPROBE_EVENTS -e KRETPROBES
+cfg -e EXT4_FS -e OVERLAY_FS
+cfg -d LOCALVERSION_AUTO
+cfg -d MODULE_SIG_FORCE          # keep signed stock modules loadable, allow unsigned
+cfg -d DEBUG_INFO                # faster build, smaller Image
+
+if [ "$FLAVOR" = "noknox" ]; then
+  cfg -d SECURITY_DEFEX
+  cfg -d PROCA -d PROCA_S_OS
+  cfg -d RKP_KDP -d RKP_NS_PROT -d RKP_DMAP_PROT
+  cfg -d RKP_CFP -d RKP_CFP_JOPP -d RKP_CFP_ROPP -d RKP_CFP_ROPP_SYSREGKEY
+  cfg -d KNOX_NCM
+fi
+
+make ARCH=arm64 CROSS_COMPILE=aarch64-linux-gnu- olddefconfig
+
+echo "--- resulting config ---"
+grep -E '^CONFIG_(KSU|KPROBES|KRETPROBES|KPROBE_EVENTS|MODULE_SIG_FORCE|SECURITY_DEFEX|PROCA|RKP_KDP|DEBUG_INFO|OVERLAY_FS|EXT4_FS)=' .config || true
+grep -E '^# CONFIG_(MODULE_SIG_FORCE|SECURITY_DEFEX|PROCA|DEBUG_INFO) is not set' .config || true
+
+# ---------------------------------------------------------------- build
+make -j"$(nproc)" ARCH=arm64 CROSS_COMPILE=aarch64-linux-gnu- \
+     LOCALVERSION="$LOCALVERSION" Image
+
+echo "--- kernelrelease ---"
+RELEASE="$(make -s ARCH=arm64 CROSS_COMPILE=aarch64-linux-gnu- LOCALVERSION="$LOCALVERSION" kernelrelease)"
+echo "$RELEASE"
+echo "$RELEASE" > "$OUT/kernelrelease.txt"
+
+IMG="$KSRC/arch/arm64/boot/Image"
+[ -f "$IMG" ] || { echo "no Image built"; exit 1; }
+echo "Image: $(stat -c %s "$IMG") bytes"
+od -An -tx1 -j 0x38 -N 4 "$IMG"
+echo "=== build done $(date -u)"

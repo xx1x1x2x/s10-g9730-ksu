@@ -1,0 +1,6 @@
+work/
+out/
+source/
+stock/vendor.img
+*.zip
+*.log
