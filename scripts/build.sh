@@ -75,6 +75,9 @@ fi
 
 kmake olddefconfig
 
+echo "--- applying kernel source fixes ---"
+python3 "$ROOT/scripts/patch_kernel.py" "$KSRC"
+
 echo "--- config changes made by olddefconfig (dropped/added symbols) ---"
 if [ -f .config.old ]; then scripts/diffconfig .config.old .config | head -120 || true; fi
 

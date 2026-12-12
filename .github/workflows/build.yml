@@ -40,7 +40,7 @@ jobs:
           apt-get update
           apt-get install -y --no-install-recommends \
             ca-certificates git curl build-essential bc bison flex libssl-dev libelf-dev \
-            xz-utils unzip zip python3 clang-10 lld-10 gcc-aarch64-linux-gnu
+            xz-utils unzip zip python3 python-is-python3 clang-10 lld-10 gcc-aarch64-linux-gnu
           clang-10 --version | head -1
           aarch64-linux-gnu-gcc --version | head -1
 
