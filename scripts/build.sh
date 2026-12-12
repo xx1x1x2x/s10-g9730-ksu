@@ -87,7 +87,8 @@ if [ "$FLAVOR" = "noknox" ]; then
   cfg -d PROCA -d PROCA_S_OS
   cfg -d RKP_KDP -d RKP_NS_PROT -d RKP_DMAP_PROT
   cfg -d RKP_CFP -d RKP_CFP_JOPP -d RKP_CFP_ROPP -d RKP_CFP_ROPP_SYSREGKEY
-  cfg -d KNOX_NCM
+  # NOTE: CONFIG_KNOX_NCM must stay enabled - net/ipv4/udp.c and nf_conntrack
+  # call check_ncm_flag()/knox_collect_conntrack_data() unconditionally.
 fi
 
 kmake olddefconfig
