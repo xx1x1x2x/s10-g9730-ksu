@@ -29,10 +29,11 @@ OBJ="$KSRC/out"
 rm -rf "$OBJ"
 
 BUILD_LD=()
-LLD="$(command -v ld.lld-10 || command -v ld.lld || true)"
-if [ -n "$LLD" ]; then
-  echo "using lld: $LLD"
-  BUILD_LD=(LD="$LLD")
+if [ "${USE_LLD:-0}" = "1" ]; then
+  LLD="$(command -v ld.lld-10 || command -v ld.lld || true)"
+  if [ -n "$LLD" ]; then echo "using lld: $LLD"; BUILD_LD=(LD="$LLD"); fi
+else
+  echo "using GNU ld: $(aarch64-linux-gnu-ld --version | head -1)"
 fi
 
 MAKE_ARGS=(ARCH=arm64 CROSS_COMPILE=aarch64-linux-gnu- CLANG_TRIPLE=aarch64-linux-gnu-
