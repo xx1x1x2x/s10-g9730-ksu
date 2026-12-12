@@ -18,17 +18,25 @@ echo "=== build start $(date -u) flavor=$FLAVOR ksu=$KSU_TAG localversion=$LOCAL
 [ -d "$KSRC" ] || { echo "no kernel source at $KSRC"; exit 1; }
 cd "$KSRC"
 
+CLANG="${CLANG:-$(command -v clang-10 || command -v clang || true)}"
+[ -n "$CLANG" ] || { echo "no clang found"; exit 1; }
+echo "using clang: $CLANG"
+"$CLANG" --version | head -2
+
+MAKE_ARGS=(ARCH=arm64 CROSS_COMPILE=aarch64-linux-gnu- CLANG_TRIPLE=aarch64-linux-gnu-
+           CC="$CLANG" LOCALVERSION="$LOCALVERSION")
+kmake() { make "${MAKE_ARGS[@]}" "$@"; }
+
 # ---------------------------------------------------------------- defconfig
 # The stock .config was produced by Samsung's clang build. Drop toolchain-derived
 # symbols so kconfig recomputes them for the compiler we actually use.
 grep -v -E '^CONFIG_(CC_IS_|GCC_VERSION|CLANG_VERSION|LD_VERSION|AS_VERSION|CC_HAS_|CLANG_HAS_)' \
      "$ROOT/config/g9730_defconfig" > arch/arm64/configs/ksu_g9730_defconfig
 
-echo "--- defconfigs available in source ---"
-ls arch/arm64/configs vendor 2>/dev/null | head -20
-find . -maxdepth 4 -name '*beyond1q*defconfig*' -o -maxdepth 4 -name '*beyond1qlte*' 2>/dev/null | head -20
+echo "--- beyond1q defconfigs shipped in this source ---"
+find arch/arm64/configs -name '*beyond1q*' 2>/dev/null || true
 
-make ARCH=arm64 CROSS_COMPILE=aarch64-linux-gnu- ksu_g9730_defconfig
+kmake ksu_g9730_defconfig
 
 # ---------------------------------------------------------------- KernelSU
 if [ ! -d "$KSRC/KernelSU" ]; then
@@ -54,7 +62,7 @@ cfg -e KSU -d KSU_DEBUG
 cfg -e KPROBES -e KPROBE_EVENTS -e KRETPROBES
 cfg -e EXT4_FS -e OVERLAY_FS
 cfg -d LOCALVERSION_AUTO
-cfg -d MODULE_SIG_FORCE          # keep signed stock modules loadable, allow unsigned
+cfg -d MODULE_SIG_FORCE          # keep stock signed modules loadable, allow unsigned
 cfg -d DEBUG_INFO                # faster build, smaller Image
 
 if [ "$FLAVOR" = "noknox" ]; then
@@ -65,18 +73,17 @@ if [ "$FLAVOR" = "noknox" ]; then
   cfg -d KNOX_NCM
 fi
 
-make ARCH=arm64 CROSS_COMPILE=aarch64-linux-gnu- olddefconfig
+kmake olddefconfig
 
 echo "--- resulting config ---"
-grep -E '^CONFIG_(KSU|KPROBES|KRETPROBES|KPROBE_EVENTS|MODULE_SIG_FORCE|SECURITY_DEFEX|PROCA|RKP_KDP|DEBUG_INFO|OVERLAY_FS|EXT4_FS)=' .config || true
+grep -E '^CONFIG_(KSU|KPROBES|KRETPROBES|KPROBE_EVENTS|OVERLAY_FS|EXT4_FS)=' .config || true
 grep -E '^# CONFIG_(MODULE_SIG_FORCE|SECURITY_DEFEX|PROCA|DEBUG_INFO) is not set' .config || true
 
 # ---------------------------------------------------------------- build
-make -j"$(nproc)" ARCH=arm64 CROSS_COMPILE=aarch64-linux-gnu- \
-     LOCALVERSION="$LOCALVERSION" Image
+kmake -j"$(nproc)" Image
 
 echo "--- kernelrelease ---"
-RELEASE="$(make -s ARCH=arm64 CROSS_COMPILE=aarch64-linux-gnu- LOCALVERSION="$LOCALVERSION" kernelrelease)"
+RELEASE="$(make -s "${MAKE_ARGS[@]}" kernelrelease)"
 echo "$RELEASE"
 echo "$RELEASE" > "$OUT/kernelrelease.txt"
 
