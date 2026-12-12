@@ -1,0 +1,68 @@
+name: prepare-lineage-system
+
+on:
+  workflow_dispatch:
+    inputs:
+      rom_url:
+        description: "LineageOS zip url"
+        default: "https://github.com/klabit87/OTA/releases/download/4-25-2021/lineage-18.1-20210424-UNOFFICIAL-beyond1qlte%2Bgapps.zip"
+        required: true
+      target_blocks:
+        description: "target ext4 size in 4096-byte blocks (G9730 system = 1482240)"
+        default: "1482240"
+        required: true
+
+jobs:
+  prep:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: deps
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends e2fsprogs python3-pip curl
+          pip3 install --quiet brotli
+
+      - name: download ROM
+        run: |
+          mkdir -p out
+          curl -fL --retry 3 -o rom.zip "${{ github.event.inputs.rom_url }}"
+          ls -l rom.zip
+
+      - name: unpack system.img
+        run: |
+          python3 scripts/sdat2img.py --zip rom.zip --out out
+          rm -f rom.zip out/system.new.dat
+          df -h /
+
+      - name: shrink ext4 to G9730 system partition
+        run: |
+          set +e
+          e2fsck -fy out/system.img
+          rc=$?
+          echo "e2fsck rc=$rc"
+          [ $rc -le 1 ] || exit 1
+          resize2fs -f out/system.img ${{ github.event.inputs.target_blocks }}
+          ls -l out/system.img
+          python3 - <<'PY'
+          import struct, os
+          p='out/system.img'
+          with open(p,'rb') as f:
+              f.seek(1024); s=f.read(1024)
+          blocks=struct.unpack_from('<I',s,4)[0]
+          print('ext4 blocks:', blocks, 'size:', blocks*4096, 'file:', os.path.getsize(p))
+          assert blocks*4096 <= os.path.getsize(p), 'fs larger than file'
+          PY
+
+      - name: compress
+        run: |
+          gzip -1 -c out/system.img > out/system.img.gz
+          ls -l out
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: lineage-system-g9730
+          path: out/system.img.gz
+          if-no-files-found: error
