@@ -74,9 +74,10 @@ jobs:
       - name: Package for Odin
         working-directory: /work
         run: |
-          mkdir -p out
-          tar -C out -cf out/boot_ksu.tar boot_ksu.img
-          (cd out && md5sum boot_ksu.tar > boot_ksu.tar.md5)
+          mkdir -p out/odin
+          cp out/boot_ksu.img out/odin/boot.img
+          tar -C out/odin -cf out/boot_ksu_odin.tar boot.img
+          (cd out && md5sum boot_ksu_odin.tar > boot_ksu_odin.tar.md5)
           ls -l out
 
       - name: Upload artifacts
