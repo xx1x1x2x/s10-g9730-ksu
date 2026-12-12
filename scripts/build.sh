@@ -28,8 +28,15 @@ echo "using clang: $CLANG"
 OBJ="$KSRC/out"
 rm -rf "$OBJ"
 
+BUILD_LD=()
+LLD="$(command -v ld.lld-10 || command -v ld.lld || true)"
+if [ -n "$LLD" ]; then
+  echo "using lld: $LLD"
+  BUILD_LD=(LD="$LLD")
+fi
+
 MAKE_ARGS=(ARCH=arm64 CROSS_COMPILE=aarch64-linux-gnu- CLANG_TRIPLE=aarch64-linux-gnu-
-           CC="$CLANG" LOCALVERSION="$LOCALVERSION" O="$OBJ")
+           CC="$CLANG" LOCALVERSION="$LOCALVERSION" O="$OBJ" "${BUILD_LD[@]}")
 kmake() { make "${MAKE_ARGS[@]}" "$@"; }
 
 # ---------------------------------------------------------------- defconfig
